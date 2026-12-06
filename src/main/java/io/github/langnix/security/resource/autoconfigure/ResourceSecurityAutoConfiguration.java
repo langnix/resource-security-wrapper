@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import io.github.langnix.security.resource.claims.ClaimPath;
+import io.github.langnix.security.resource.claims.ClaimPathGrantedAuthoritiesConverter;
 import io.github.langnix.security.resource.idp.IdentityProvider;
 import io.github.langnix.security.resource.idp.JwtIdentityProvider;
 import io.github.langnix.security.resource.idp.MultiIdpAuthenticationManager;
@@ -19,6 +21,7 @@ import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OA
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,6 +31,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
 
@@ -75,7 +80,32 @@ public class ResourceSecurityAutoConfiguration {
         if (!StringUtils.hasText(idp.issuerUri())) {
             throw new IllegalStateException("resource-security.idps." + id + ".issuer-uri must be set");
         }
-        return new JwtIdentityProvider(id, idp.issuerUri(), jwtDecoder(idp));
+        return new JwtIdentityProvider(id, idp.issuerUri(), jwtDecoder(idp), authenticationConverter(id, idp));
+    }
+
+    static JwtAuthenticationConverter authenticationConverter(String id,
+            ResourceSecurityProperties.JwtIdp idp) {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        if (!StringUtils.hasText(idp.rolesClaim())) {
+            return converter;
+        }
+        ClaimPath path;
+        try {
+            path = ClaimPath.parse(idp.rolesClaim());
+        }
+        catch (IllegalArgumentException ex) {
+            throw new IllegalStateException("resource-security.idps." + id + ".roles-claim is invalid: "
+                    + ex.getMessage(), ex);
+        }
+        JwtGrantedAuthoritiesConverter scopes = new JwtGrantedAuthoritiesConverter();
+        ClaimPathGrantedAuthoritiesConverter roles = new ClaimPathGrantedAuthoritiesConverter(path,
+                idp.rolePrefix());
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            List<GrantedAuthority> authorities = new ArrayList<>(scopes.convert(jwt));
+            authorities.addAll(roles.convert(jwt));
+            return authorities;
+        });
+        return converter;
     }
 
     private static JwtDecoder jwtDecoder(ResourceSecurityProperties.JwtIdp idp) {
