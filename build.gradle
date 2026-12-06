@@ -1,0 +1,44 @@
+plugins {
+    id 'java-library'
+}
+
+description = 'Wrapper um Spring Security zur vereinfachten Konfiguration von Resource Servern mit mehreren IdPs'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    withSourcesJar()
+    withJavadocJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    def bom = platform(libs.spring.boot.dependencies)
+    api bom
+    annotationProcessor bom
+
+    api libs.spring.boot.starter.oauth2.resource.server
+    compileOnly libs.jakarta.servlet.api
+    annotationProcessor libs.spring.boot.configuration.processor
+
+    testImplementation libs.spring.boot.starter.test
+    testImplementation libs.jakarta.servlet.api
+    testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-parameters'
+}
+
+tasks.named('javadoc') {
+    options.addStringOption('Xdoclint:all,-missing', '-quiet')
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
