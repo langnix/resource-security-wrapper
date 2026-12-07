@@ -28,6 +28,7 @@ resource-security:
     keycloak:
       issuer-uri: https://sso.example.com/realms/demo
       audiences: my-api
+      roles-claim: realm_access.roles
     entra:
       issuer-uri: https://login.microsoftonline.com/<tenant>/v2.0
       jwk-set-uri: https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys
@@ -40,6 +41,35 @@ resource-security:
 | `resource-security.idps.<id>.issuer-uri` | erwarteter `iss`-Claim, Pflicht |
 | `resource-security.idps.<id>.jwk-set-uri` | optional, sonst OIDC-Discovery über `issuer-uri` |
 | `resource-security.idps.<id>.audiences` | optional, akzeptierte `aud`-Werte |
+| `resource-security.idps.<id>.roles-claim` | optional, Claim, aus dem die Rollen geladen werden (siehe unten) |
+| `resource-security.idps.<id>.role-prefix` | Präfix der Rollen-Authorities (Default `ROLE_`) |
+
+### Rollen-Claim
+
+Mit `roles-claim` wird pro IdP festgelegt, aus welchem Claim die Rollen gelesen
+werden. Jede Rolle wird zu einer Authority `<role-prefix><Rolle>`, also z. B.
+`ROLE_admin`, sodass `hasRole("admin")` funktioniert. Die Scopes (`SCOPE_…`)
+bleiben zusätzlich erhalten.
+
+| `roles-claim` | liest |
+|---|---|
+| `roles` | Claim `roles` |
+| `realm_access.roles` | Eintrag `roles` im Objekt `realm_access` |
+| `resource_access.my-api.roles` | beliebig tief verschachtelt |
+| `https://example\.com/roles` | Claim mit dem Namen `https://example.com/roles` |
+| `a\.b.c` | Eintrag `c` im Claim `a.b` |
+| `a\\b` | Claim `a\b` (Backslash selbst escapen) |
+
+Der Wert darf ein JSON-Array oder ein String sein; ein String wird an Leerzeichen
+getrennt. Fehlt der Claim, bekommt der Nutzer keine Rollen. Ein ungültiger Pfad
+(z. B. `a..b`) verhindert den Start mit einer Fehlermeldung.
+
+In YAML den Pfad mit Backslash in einfache Anführungszeichen setzen:
+`roles-claim: 'https://example\.com/roles'`. In `.properties`-Dateien muss der
+Backslash verdoppelt werden: `…roles-claim=https://example\\.com/roles`.
+
+Eigene IdPs können die Logik über `ClaimPath` und
+`ClaimPathGrantedAuthoritiesConverter#authorities(Map)` wiederverwenden.
 
 Die Schlüssel der IdPs werden erst beim ersten Request geladen, damit ein nicht
 erreichbarer IdP den Start der Anwendung nicht verhindert.

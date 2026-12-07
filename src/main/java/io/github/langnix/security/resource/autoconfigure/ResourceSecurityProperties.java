@@ -16,6 +16,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     keycloak:
  *       issuer-uri: https://sso.example.com/realms/demo
  *       audiences: my-api
+ *       roles-claim: realm_access.roles
  * </pre>
  *
  * @param enabled whether the wrapper contributes its {@code SecurityFilterChain}
@@ -35,7 +36,12 @@ public record ResourceSecurityProperties(
      *        JWK set URI is given
      * @param jwkSetUri optional JWK set URI, avoids the discovery request
      * @param audiences accepted {@code aud} values; empty means no audience check
+     * @param rolesClaim optional claim the roles are read from; a dot separates nesting
+     *        levels ({@code realm_access.roles}), {@code \.} is a literal dot in a claim
+     *        name ({@code https://example\.com/roles})
+     * @param rolePrefix prefix of the authorities created from {@code rolesClaim}
      */
-    public record JwtIdp(String issuerUri, String jwkSetUri, @DefaultValue List<String> audiences) {
+    public record JwtIdp(String issuerUri, String jwkSetUri, @DefaultValue List<String> audiences,
+            String rolesClaim, @DefaultValue("ROLE_") String rolePrefix) {
     }
 }

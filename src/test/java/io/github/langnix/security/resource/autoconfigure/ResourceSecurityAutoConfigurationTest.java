@@ -1,5 +1,8 @@
 package io.github.langnix.security.resource.autoconfigure;
 
+import java.util.List;
+import java.util.Map;
+
 import io.github.langnix.security.resource.idp.IdentityProvider;
 import io.github.langnix.security.resource.idp.MultiIdpAuthenticationManager;
 import org.junit.jupiter.api.Test;
@@ -12,6 +15,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.SecurityFilterChain;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +46,65 @@ class ResourceSecurityAutoConfigurationTest {
     void failsWithoutIssuerUri() {
         runner.withPropertyValues("resource-security.idps.broken.jwk-set-uri=https://x/certs")
             .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void rolesClaimAddsRoleAuthoritiesNextToScopes() {
+        var idp = new ResourceSecurityProperties.JwtIdp("https://idp", null, List.of(), "realm_access.roles", "ROLE_");
+        Jwt jwt = Jwt.withTokenValue("t")
+            .header("alg", "none")
+            .subject("alice")
+            .claim("scope", "read")
+            .claim("realm_access", Map.of("roles", List.of("admin")))
+            .build();
+
+        var authentication = ResourceSecurityAutoConfiguration.authenticationConverter("kc", idp).convert(jwt);
+
+        assertThat(AuthorityUtils.authorityListToSet(authentication.getAuthorities()))
+            .contains("SCOPE_read", "ROLE_admin");
+    }
+
+    @Test
+    void rolesClaimWithEscapedDotAndCustomPrefix() {
+        runner.withPropertyValues("resource-security.idps.auth0.issuer-uri=https://tenant.auth0.com/",
+                "resource-security.idps.auth0.roles-claim=https://example\\.com/roles",
+                "resource-security.idps.auth0.role-prefix=GROUP_")
+            .run(context -> {
+                var idp = context.getBean(ResourceSecurityProperties.class).idps().get("auth0");
+                Jwt jwt = Jwt.withTokenValue("t")
+                    .header("alg", "none")
+                    .subject("alice")
+                    .claim("https://example.com/roles", List.of("admin"))
+                    .build();
+
+                var authentication = ResourceSecurityAutoConfiguration.authenticationConverter("auth0", idp)
+                    .convert(jwt);
+
+                assertThat(AuthorityUtils.authorityListToSet(authentication.getAuthorities()))
+                    .contains("GROUP_admin")
+                    .doesNotContain("ROLE_admin");
+            });
+    }
+
+    @Test
+    void withoutRolesClaimOnlyScopesAreMapped() {
+        var idp = new ResourceSecurityProperties.JwtIdp("https://idp", null, List.of(), null, "ROLE_");
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("alice").claim("scope", "read").build();
+
+        var authentication = ResourceSecurityAutoConfiguration.authenticationConverter("kc", idp).convert(jwt);
+
+        assertThat(AuthorityUtils.authorityListToSet(authentication.getAuthorities())).contains("SCOPE_read")
+            .noneMatch(authority -> authority.startsWith("ROLE_"));
+    }
+
+    @Test
+    void failsOnInvalidRolesClaim() {
+        runner.withPropertyValues("resource-security.idps.kc.issuer-uri=https://idp",
+                "resource-security.idps.kc.roles-claim=realm_access..roles")
+            .run(context -> assertThat(context).hasFailed()
+                .getFailure()
+                .rootCause()
+                .hasMessageContaining("empty segment"));
     }
 
     @Test
