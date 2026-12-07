@@ -152,3 +152,5 @@ Ablauf:
 2. Wird der Release-PR gemergt, entstehen Git-Tag (`vX.Y.Z`) und GitHub Release mit
    Changelog. Danach wird die Lib gebaut, nach GitHub Packages veröffentlicht und die
    JARs werden an das Release gehängt.
+
+happy usage
