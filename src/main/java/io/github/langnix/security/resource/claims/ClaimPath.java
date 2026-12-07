@@ -5,6 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.RequiredArgsConstructor;
+
 /**
  * Path to a (possibly nested) claim.
  * <p>
@@ -13,15 +17,15 @@ import java.util.Optional;
  * name: {@code https://example\.com/roles} selects the top-level claim
  * {@code https://example.com/roles}. A literal backslash is written as {@code \\}.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public final class ClaimPath {
 
     private final String expression;
-    private final List<String> segments;
 
-    private ClaimPath(String expression, List<String> segments) {
-        this.expression = expression;
-        this.segments = segments;
-    }
+    /** Equality is based on the segments only, not on how they were written. */
+    @EqualsAndHashCode.Include
+    private final List<String> segments;
 
     /**
      * Parses a claim path expression.
@@ -86,16 +90,6 @@ public final class ClaimPath {
             current = map.get(segment);
         }
         return Optional.ofNullable(current);
-    }
-
-    @Override
-    public boolean equals(Object other) {
-        return other instanceof ClaimPath path && segments.equals(path.segments);
-    }
-
-    @Override
-    public int hashCode() {
-        return segments.hashCode();
     }
 
     @Override

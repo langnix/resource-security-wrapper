@@ -12,6 +12,8 @@ import java.util.Map;
 import com.nimbusds.jwt.JWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -28,14 +30,12 @@ import org.springframework.security.oauth2.server.resource.authentication.Abstra
  * {@linkplain #sanitize(Object) sanitized}, because unverified tokens are
  * controlled by the caller (log injection).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class AuthenticationLogSupport {
 
     static final String NONE = "-";
 
     static final int MAX_LENGTH = 200;
-
-    private AuthenticationLogSupport() {
-    }
 
     /**
      * Short, irreversible fingerprint of the token ({@code sha256:} plus the first

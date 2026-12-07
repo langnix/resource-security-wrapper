@@ -64,4 +64,16 @@ class ClaimPathTest {
         assertThat(ClaimPath.parse("a.b").resolve(claims)).isEmpty();
         assertThat(ClaimPath.parse("x.y").resolve(claims)).isEmpty();
     }
+
+    @Test
+    void equalsAndHashCodeDependOnSegmentsOnly() {
+        ClaimPath path = ClaimPath.parse("realm_access.roles");
+
+        assertThat(path).isEqualTo(ClaimPath.parse("realm_access.roles"))
+            .hasSameHashCodeAs(ClaimPath.parse("realm_access.roles"))
+            .isNotEqualTo(ClaimPath.parse("realm_access.groups"))
+            .isNotEqualTo(ClaimPath.parse("realm_access\\.roles"));
+        assertThat(ClaimPath.parse("a\\.b")).isNotEqualTo(ClaimPath.parse("a.b"));
+        assertThat(path.toString()).isEqualTo("realm_access.roles");
+    }
 }
