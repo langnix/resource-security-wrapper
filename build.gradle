@@ -1,6 +1,10 @@
 plugins {
     id 'java-library'
+    id 'maven-publish'
 }
+
+// Die Version pflegt release-please in version.txt (siehe release-please-config.json).
+version = file('version.txt').text.trim()
 
 description = 'Wrapper um Spring Security zur vereinfachten Konfiguration von Resource Servern mit mehreren IdPs'
 
@@ -41,4 +45,30 @@ tasks.named('javadoc') {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            pom {
+                name = project.name
+                description = project.description
+                url = 'https://github.com/langnix/resource-security-wrapper'
+                scm {
+                    url = 'https://github.com/langnix/resource-security-wrapper'
+                    connection = 'scm:git:https://github.com/langnix/resource-security-wrapper.git'
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            // Zugangsdaten über GitHubPackagesUsername/GitHubPackagesPassword,
+            // z. B. ORG_GRADLE_PROJECT_GitHubPackagesPassword im Release-Workflow
+            name = 'GitHubPackages'
+            url = 'https://maven.pkg.github.com/langnix/resource-security-wrapper'
+            credentials(PasswordCredentials)
+        }
+    }
 }
