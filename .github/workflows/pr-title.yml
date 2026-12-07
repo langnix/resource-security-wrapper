@@ -1,0 +1,31 @@
+name: PR-Titel
+
+# PRs werden per Squash gemergt, der PR-Titel wird damit zur Commit-Message auf main.
+# Er muss deshalb dem Conventional-Commits-Format entsprechen, z. B. "feat: ...", "fix(claims): ...".
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  conventional-title:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            revert
+            deps
+            docs
+            refactor
+            test
+            build
+            ci
+            chore

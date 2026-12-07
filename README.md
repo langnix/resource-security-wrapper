@@ -102,10 +102,53 @@ http.oauth2ResourceServer(rs -> rs.authenticationManagerResolver(request -> mult
 ./gradlew build
 ```
 
-Einbinden in einer Anwendung:
+## Einbinden
+
+Releases werden in [GitHub Packages](https://github.com/langnix/resource-security-wrapper/packages)
+veröffentlicht. GitHub Packages verlangt auch zum Lesen ein Token mit Scope `read:packages`:
 
 ```groovy
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://maven.pkg.github.com/langnix/resource-security-wrapper'
+        credentials {
+            username = providers.gradleProperty('gpr.user').orElse(providers.environmentVariable('GITHUB_ACTOR')).get()
+            password = providers.gradleProperty('gpr.key').orElse(providers.environmentVariable('GITHUB_TOKEN')).get()
+        }
+    }
+}
+
 dependencies {
-    implementation 'io.github.langnix:resource-security-wrapper:0.1.0-SNAPSHOT'
+    implementation 'io.github.langnix:resource-security-wrapper:0.1.0' // x-release-please-version
 }
 ```
+
+## Releases und Versionierung
+
+Die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/) und werden mit
+[release-please](https://github.com/googleapis/release-please) aus den Commit-Messages auf
+`main` abgeleitet. Commit-Messages folgen deshalb [Conventional Commits](https://www.conventionalcommits.org/de/):
+
+| Commit-Message | Wirkung |
+|---|---|
+| `fix: …` | Patch (`1.2.3` → `1.2.4`) |
+| `feat: …` | Minor (`1.2.3` → `1.3.0`) |
+| `feat!: …` oder Footer `BREAKING CHANGE: …` | Major (`1.2.3` → `2.0.0`) |
+| `perf: …`, `deps: …` | Patch |
+| `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | kein Release |
+
+Ein Scope ist optional, z. B. `fix(claims): …`. Solange die Version `0.x` ist, erhöht ein
+Breaking Change nur die Minor-Version (`0.3.0` → `0.4.0`). Version `1.0.0` wird bewusst
+ausgelöst, mit einem Commit, der den Footer `Release-As: 1.0.0` trägt.
+
+PRs werden per Squash gemergt, dadurch wird der **PR-Titel** zur Commit-Message. Der
+Workflow `PR-Titel` prüft, dass er dem Format entspricht.
+
+Ablauf:
+
+1. Nach jedem Merge auf `main` pflegt release-please einen Release-PR mit der nächsten
+   Version, aktualisiertem `version.txt` und `CHANGELOG.md`.
+2. Wird der Release-PR gemergt, entstehen Git-Tag (`vX.Y.Z`) und GitHub Release mit
+   Changelog. Danach wird die Lib gebaut, nach GitHub Packages veröffentlicht und die
+   JARs werden an das Release gehängt.
