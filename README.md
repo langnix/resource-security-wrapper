@@ -42,7 +42,6 @@ resource-security:
 | `resource-security.enabled` | Wrapper aktivieren (Default `true`) |
 | `resource-security.public-paths` | Pfade ohne Authentifizierung |
 | `resource-security.idps.<id>.issuer` | erwarteter `iss`-Claim, Pflicht; beliebiger String (siehe unten) |
-| `resource-security.idps.<id>.issuer-uri` | veralteter Alias für `issuer` |
 | `resource-security.idps.<id>.jwk-set-uri` | sonst OIDC-Discovery über `issuer`; Pflicht, wenn `issuer` keine http(s)-URL ist |
 | `resource-security.idps.<id>.audiences` | optional, akzeptierte `aud`-Werte |
 | `resource-security.idps.<id>.roles-claim` | optional, Claim, aus dem die Rollen geladen werden (siehe unten) |
@@ -61,9 +60,9 @@ Werte mit Leerzeichen oder Doppelpunkt (`Issuer: X y`) sind möglich.
   `IllegalArgumentException`. In eigenem Code stattdessen
   `jwt.getClaimAsString("iss")` verwenden.
 
-`issuer-uri` funktioniert weiterhin als veralteter Alias (mit Warnung im Log). Sind
-`issuer` und `issuer-uri` mit unterschiedlichen Werten gesetzt, startet die
-Anwendung nicht.
+`issuer` ersetzt die frühere Property `issuer-uri`, die nicht mehr unterstützt wird.
+Bestehende Konfigurationen müssen umbenannt werden. Ist `issuer-uri` noch gesetzt,
+startet die Anwendung nicht und nennt die umzubenennende Property.
 
 ### Rollen-Claim
 

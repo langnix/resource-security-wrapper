@@ -92,7 +92,7 @@ class NonUrlIssuerTest {
 
     private static JwtIdentityProvider idp(String issuer) {
         return ResourceSecurityAutoConfiguration.jwtIdentityProvider("legacy",
-                new ResourceSecurityProperties.JwtIdp(issuer, null, jwkSetUri, List.of(), null, "ROLE_"));
+                new ResourceSecurityProperties.JwtIdp(issuer, jwkSetUri, List.of(), null, "ROLE_"));
     }
 
     private static String token(String issuer) throws Exception {

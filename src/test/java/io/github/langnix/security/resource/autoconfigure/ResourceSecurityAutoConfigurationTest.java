@@ -35,7 +35,7 @@ class ResourceSecurityAutoConfigurationTest {
         runner.withUserConfiguration(CustomIdpConfig.class)
             .withPropertyValues("resource-security.idps.keycloak.issuer=https://sso.example.com/realms/a",
                     "resource-security.idps.keycloak.jwk-set-uri=https://sso.example.com/realms/a/certs",
-                    "resource-security.idps.entra.issuer-uri=https://login.example.com/tenant/v2.0",
+                    "resource-security.idps.entra.issuer=https://login.example.com/tenant/v2.0",
                     "resource-security.public-paths=/actuator/health")
             .run(context -> {
                 assertThat(context).hasSingleBean(SecurityFilterChain.class);
@@ -74,29 +74,22 @@ class ResourceSecurityAutoConfigurationTest {
     }
 
     @Test
-    void deprecatedIssuerUriIsStillSupported() {
+    void issuerUriIsNoLongerSupported() {
         runner.withPropertyValues("resource-security.idps.kc.issuer-uri=https://sso.example.com/realms/a")
-            .run(context -> assertThat(context.getBean(MultiIdpAuthenticationManager.class).identityProviders())
-                .singleElement()
-                .extracting(idp -> ((JwtIdentityProvider) idp).issuer())
-                .isEqualTo("https://sso.example.com/realms/a"));
-    }
-
-    @Test
-    void acceptsIssuerAndIssuerUriWithSameValue() {
-        runner.withPropertyValues("resource-security.idps.kc.issuer=https://sso.example.com/realms/a",
-                "resource-security.idps.kc.issuer-uri=https://sso.example.com/realms/a")
-            .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void failsIfIssuerAndIssuerUriDiffer() {
-        runner.withPropertyValues("resource-security.idps.kc.issuer=https://sso.example.com/realms/a",
-                "resource-security.idps.kc.issuer-uri=https://sso.example.com/realms/b")
             .run(context -> assertThat(context).hasFailed()
                 .getFailure()
                 .rootCause()
-                .hasMessageContaining("differ"));
+                .hasMessageContaining("resource-security.idps.kc.issuer-uri is no longer supported"));
+    }
+
+    @Test
+    void issuerUriIsAlsoDetectedInRelaxedForm() {
+        runner.withPropertyValues("resource-security.idps.kc.issuer=https://sso.example.com/realms/a",
+                "resource-security.idps.kc.issuerUri=https://sso.example.com/realms/a")
+            .run(context -> assertThat(context).hasFailed()
+                .getFailure()
+                .rootCause()
+                .hasMessageContaining("rename it to resource-security.idps.kc.issuer"));
     }
 
     @ParameterizedTest
@@ -108,7 +101,7 @@ class ResourceSecurityAutoConfigurationTest {
 
     @Test
     void rolesClaimAddsRoleAuthoritiesNextToScopes() {
-        var idp = new ResourceSecurityProperties.JwtIdp("https://idp", null, null, List.of(), "realm_access.roles", "ROLE_");
+        var idp = new ResourceSecurityProperties.JwtIdp("https://idp", null, List.of(), "realm_access.roles", "ROLE_");
         Jwt jwt = Jwt.withTokenValue("t")
             .header("alg", "none")
             .subject("alice")
@@ -124,7 +117,7 @@ class ResourceSecurityAutoConfigurationTest {
 
     @Test
     void rolesClaimWithEscapedDotAndCustomPrefix() {
-        runner.withPropertyValues("resource-security.idps.auth0.issuer-uri=https://tenant.auth0.com/",
+        runner.withPropertyValues("resource-security.idps.auth0.issuer=https://tenant.auth0.com/",
                 "resource-security.idps.auth0.roles-claim=https://example\\.com/roles",
                 "resource-security.idps.auth0.role-prefix=GROUP_")
             .run(context -> {
@@ -146,7 +139,7 @@ class ResourceSecurityAutoConfigurationTest {
 
     @Test
     void withoutRolesClaimOnlyScopesAreMapped() {
-        var idp = new ResourceSecurityProperties.JwtIdp("https://idp", null, null, List.of(), null, "ROLE_");
+        var idp = new ResourceSecurityProperties.JwtIdp("https://idp", null, List.of(), null, "ROLE_");
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("alice").claim("scope", "read").build();
 
         var authentication = ResourceSecurityAutoConfiguration.authenticationConverter("kc", idp).convert(jwt);

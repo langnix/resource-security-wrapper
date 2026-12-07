@@ -39,7 +39,6 @@ public record ResourceSecurityProperties(
      *        string (e.g. {@code my-legacy-idp} or {@code urn:example:idp}); if it is
      *        an absolute http(s) URL it is also used for OIDC discovery when no JWK set
      *        URI is given
-     * @param issuerUri deprecated alias of {@code issuer}
      * @param jwkSetUri JWK set URI, avoids the discovery request; required if
      *        {@code issuer} is not an http(s) URL
      * @param audiences accepted {@code aud} values; empty means no audience check
@@ -48,7 +47,7 @@ public record ResourceSecurityProperties(
      *        name ({@code https://example\.com/roles})
      * @param rolePrefix prefix of the authorities created from {@code rolesClaim}
      */
-    public record JwtIdp(String issuer, String issuerUri, String jwkSetUri, @DefaultValue List<String> audiences,
+    public record JwtIdp(String issuer, String jwkSetUri, @DefaultValue List<String> audiences,
             String rolesClaim, @DefaultValue("ROLE_") String rolePrefix) {
     }
 }
