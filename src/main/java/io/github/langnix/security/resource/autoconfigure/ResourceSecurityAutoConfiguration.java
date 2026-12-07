@@ -1,5 +1,7 @@
 package io.github.langnix.security.resource.autoconfigure;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,16 +23,19 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -50,6 +55,18 @@ import org.springframework.util.StringUtils;
 @Slf4j
 public class ResourceSecurityAutoConfiguration {
 
+    /**
+     * Spring's default claim conversion, except that {@code iss} is kept as plain string.
+     * The default coerces {@code iss} into a URI and rejects issuers like
+     * {@code Issuer: X y}, although RFC 7519 allows any string.
+     */
+    private static final Converter<Map<String, Object>, Map<String, Object>> CLAIM_SET_CONVERTER;
+
+    static {
+        Map<String, Converter<Object, ?>> converters = Map.of(JwtClaimNames.ISS, Object::toString);
+        CLAIM_SET_CONVERTER = MappedJwtClaimSetConverter.withDefaults(converters);
+    }
+
     @Bean
     @ConditionalOnMissingBean
     MultiIdpAuthenticationManager multiIdpAuthenticationManager(ResourceSecurityProperties properties,
@@ -57,10 +74,12 @@ public class ResourceSecurityAutoConfiguration {
         List<IdentityProvider> idps = new ArrayList<>();
         for (Map.Entry<String, ResourceSecurityProperties.JwtIdp> entry : properties.idps().entrySet()) {
             ResourceSecurityProperties.JwtIdp idp = entry.getValue();
-            idps.add(jwtIdentityProvider(entry.getKey(), idp));
-            log.info("Configured JWT identity provider: idp={} issuer={} jwk-set-uri={} audiences={} roles-claim={}",
-                    entry.getKey(), idp.issuerUri(), StringUtils.hasText(idp.jwkSetUri()) ? idp.jwkSetUri()
-                            : "(discovery)", idp.audiences().isEmpty() ? "(not checked)" : idp.audiences(),
+            JwtIdentityProvider jwtIdp = jwtIdentityProvider(entry.getKey(), idp);
+            idps.add(jwtIdp);
+            log.info("Configured JWT identity provider: idp={} issuer={} issuer-type={} jwk-set-uri={} audiences={} "
+                    + "roles-claim={}", entry.getKey(), jwtIdp.issuer(), isHttpUrl(jwtIdp.issuer()) ? "url" : "string",
+                    StringUtils.hasText(idp.jwkSetUri()) ? idp.jwkSetUri() : "(discovery)",
+                    idp.audiences().isEmpty() ? "(not checked)" : idp.audiences(),
                     StringUtils.hasText(idp.rolesClaim()) ? idp.rolesClaim() : "(none)");
         }
         customIdentityProviders.orderedStream().forEach(idp -> {
@@ -91,10 +110,46 @@ public class ResourceSecurityAutoConfiguration {
     }
 
     static JwtIdentityProvider jwtIdentityProvider(String id, ResourceSecurityProperties.JwtIdp idp) {
-        if (!StringUtils.hasText(idp.issuerUri())) {
-            throw new IllegalStateException("resource-security.idps." + id + ".issuer-uri must be set");
+        String issuer = issuer(id, idp);
+        if (!StringUtils.hasText(idp.jwkSetUri()) && !isHttpUrl(issuer)) {
+            throw new IllegalStateException("resource-security.idps." + id + ".jwk-set-uri must be set, because the "
+                    + "issuer '" + issuer + "' is not an http(s) URL and cannot be used for OIDC discovery");
         }
-        return new JwtIdentityProvider(id, idp.issuerUri(), jwtDecoder(idp), authenticationConverter(id, idp));
+        return new JwtIdentityProvider(id, issuer, jwtDecoder(issuer, idp), authenticationConverter(id, idp));
+    }
+
+    /**
+     * The expected {@code iss} value: {@code issuer}, or the deprecated alias
+     * {@code issuer-uri}.
+     */
+    static String issuer(String id, ResourceSecurityProperties.JwtIdp idp) {
+        String prefix = "resource-security.idps." + id + ".";
+        boolean hasIssuer = StringUtils.hasText(idp.issuer());
+        boolean hasIssuerUri = StringUtils.hasText(idp.issuerUri());
+        if (hasIssuer && hasIssuerUri && !idp.issuer().equals(idp.issuerUri())) {
+            throw new IllegalStateException(prefix + "issuer and " + prefix + "issuer-uri differ, set only "
+                    + prefix + "issuer");
+        }
+        if (hasIssuer) {
+            return idp.issuer();
+        }
+        if (hasIssuerUri) {
+            log.warn("{}issuer-uri is deprecated, use {}issuer instead", prefix, prefix);
+            return idp.issuerUri();
+        }
+        throw new IllegalStateException(prefix + "issuer must be set");
+    }
+
+    /** Whether the issuer is an absolute http(s) URL, i.e. usable for OIDC discovery. */
+    static boolean isHttpUrl(String issuer) {
+        try {
+            URI uri = new URI(issuer);
+            return ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+                    && uri.getHost() != null;
+        }
+        catch (URISyntaxException ex) {
+            return false;
+        }
     }
 
     static JwtAuthenticationConverter authenticationConverter(String id,
@@ -122,8 +177,8 @@ public class ResourceSecurityAutoConfiguration {
         return converter;
     }
 
-    private static JwtDecoder jwtDecoder(ResourceSecurityProperties.JwtIdp idp) {
-        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(idp.issuerUri());
+    private static JwtDecoder jwtDecoder(String issuer, ResourceSecurityProperties.JwtIdp idp) {
+        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(issuer);
         if (!idp.audiences().isEmpty()) {
             validator = new DelegatingOAuth2TokenValidator<>(validator, new JwtClaimValidator<List<String>>("aud",
                     aud -> aud != null && aud.stream().anyMatch(idp.audiences()::contains)));
@@ -133,9 +188,10 @@ public class ResourceSecurityAutoConfiguration {
         return new SupplierJwtDecoder(() -> {
             JwtDecoder decoder = StringUtils.hasText(idp.jwkSetUri())
                     ? NimbusJwtDecoder.withJwkSetUri(idp.jwkSetUri()).build()
-                    : JwtDecoders.fromIssuerLocation(idp.issuerUri());
+                    : JwtDecoders.fromIssuerLocation(issuer);
             if (decoder instanceof NimbusJwtDecoder nimbus) {
                 nimbus.setJwtValidator(finalValidator);
+                nimbus.setClaimSetConverter(CLAIM_SET_CONVERTER);
             }
             return decoder;
         });
