@@ -46,12 +46,14 @@ public class ClaimPathGrantedAuthoritiesConverter implements Converter<Jwt, Coll
     public Collection<GrantedAuthority> authorities(Map<String, ?> claims) {
         List<GrantedAuthority> authorities = new ArrayList<>();
         Object value = path.resolve(claims).orElse(null);
-        if (value == null) {
-            log.debug("Roles claim '{}' not found, no roles granted", path);
-        }
-        else if (!(value instanceof Collection<?>) && !(value instanceof String)) {
-            log.debug("Roles claim '{}' is neither an array nor a string but {}, no roles granted", path,
-                    value.getClass().getSimpleName());
+        if (log.isDebugEnabled()) {
+            if (value == null) {
+                log.debug("Roles claim '{}' not found, no roles granted", path);
+            }
+            else if (!(value instanceof Collection<?>) && !(value instanceof String)) {
+                log.debug("Roles claim '{}' is neither an array nor a string but {}, no roles granted", path,
+                        value.getClass().getSimpleName());
+            }
         }
         for (String role : roles(value)) {
             authorities.add(new SimpleGrantedAuthority(prefix + role));
