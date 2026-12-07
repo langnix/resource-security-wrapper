@@ -4,6 +4,7 @@ import java.text.ParseException;
 import java.util.Objects;
 
 import com.nimbusds.jwt.JWTParser;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -19,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
  * the (unverified) {@code iss} claim; validation is delegated to Spring Security's
  * {@link JwtAuthenticationProvider}.
  */
+@Slf4j
 public class JwtIdentityProvider implements IdentityProvider {
 
     private final String id;
@@ -48,12 +50,21 @@ public class JwtIdentityProvider implements IdentityProvider {
 
     @Override
     public boolean supports(String bearerToken) {
+        String tokenIssuer;
         try {
-            return issuer.equals(JWTParser.parse(bearerToken).getJWTClaimsSet().getIssuer());
+            tokenIssuer = JWTParser.parse(bearerToken).getJWTClaimsSet().getIssuer();
         }
         catch (ParseException | RuntimeException ex) {
+            log.trace("idp={} does not support the token: not a JWT", id);
             return false;
         }
+        boolean supported = issuer.equals(tokenIssuer);
+        if (log.isTraceEnabled()) {
+            log.trace("idp={} {} the token: token issuer={}, expected issuer={}", id,
+                    supported ? "supports" : "does not support", AuthenticationLogSupport.sanitize(tokenIssuer),
+                    issuer);
+        }
+        return supported;
     }
 
     @Override

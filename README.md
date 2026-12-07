@@ -87,6 +87,42 @@ IdentityProvider legacySso(LegacySsoClient client) {
 }
 ```
 
+## Logging
+
+Jede Authentifizierung wird im `MultiIdpAuthenticationManager` protokolliert, für
+Standard- und eigene IdPs gleichermaßen. Die Logger heißen wie die Klassen, das
+Log-Level lässt sich also z. B. so einstellen:
+
+```yaml
+logging:
+  level:
+    io.github.langnix.security.resource: DEBUG
+```
+
+| Level | Ereignis | Beispiel |
+|---|---|---|
+| INFO | Erfolg | `Authentication succeeded: idp=keycloak issuer=https://sso.example.com/realms/demo subject=4711 username=alice client=my-frontend authorities=[ROLE_admin, SCOPE_read] token=sha256:1a2b3c4d` |
+| WARN | Token abgelehnt | `Authentication rejected: idp=keycloak token=sha256:1a2b3c4d reason=invalid_token cause="Jwt expired at 2026-12-07T07:00:00Z; The aud claim is not valid"` |
+| WARN | kein IdP zuständig | `Authentication rejected: no identity provider supports the token (format=jwt, issuer=https://unbekannt.example.com, token=sha256:1a2b3c4d, configured=[keycloak, entra])` |
+| ERROR | IdP nicht erreichbar oder unerwarteter Fehler (mit Stacktrace) | `Authentication failed: idp=keycloak token=sha256:1a2b3c4d, identity provider unavailable: …` |
+| INFO | Start: konfigurierte IdPs | `Configured JWT identity provider: idp=keycloak issuer=… jwk-set-uri=(discovery) audiences=[my-api] roles-claim=realm_access.roles` |
+| DEBUG | Zusatzinfos | `jti` und `exp` bei Erfolg, Stacktrace bei Ablehnung, fehlender Rollen-Claim |
+| TRACE | IdP-Auswahl | welcher IdP einen Token per `supports` beansprucht |
+
+`username` ist `preferred_username`, `client` ist `azp` bzw. `client_id`. Fehlt ein
+Wert, steht `-` im Log. Requests ohne Bearer-Token erzeugen keinen Eintrag.
+
+Sensible Daten:
+
+- Der Token selbst, seine Signatur und die vollständigen Claims werden nie geloggt.
+  Zur Korrelation dient `token=sha256:…`, die ersten 8 Hex-Zeichen des SHA-256-Hashs.
+- `subject` und `username` sind personenbezogene Daten. Wer sie nicht im Log haben
+  will, setzt den Logger `io.github.langnix.security.resource.idp.MultiIdpAuthenticationManager`
+  auf `WARN`.
+- Werte aus Tokens (auch ungeprüfte, z. B. ein fremder `iss`) werden von
+  Steuerzeichen und Zeilenumbrüchen bereinigt und auf 200 Zeichen gekürzt, damit
+  keine Log-Einträge gefälscht werden können.
+
 ## Eigene SecurityFilterChain
 
 Definiert die Anwendung eine eigene `SecurityFilterChain`, tritt die des Wrappers

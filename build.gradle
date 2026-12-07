@@ -28,6 +28,8 @@ dependencies {
     api libs.spring.boot.starter.oauth2.resource.server
     compileOnly libs.jakarta.servlet.api
     annotationProcessor libs.spring.boot.configuration.processor
+    compileOnly libs.lombok
+    annotationProcessor libs.lombok
 
     testImplementation libs.spring.boot.starter.test
     testImplementation libs.jakarta.servlet.api
