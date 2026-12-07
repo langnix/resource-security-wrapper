@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,6 +20,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * The claim may be a JSON array or a string; a string is split at whitespace.
  * A missing claim yields no authorities.
  */
+@Slf4j
 public class ClaimPathGrantedAuthoritiesConverter implements Converter<Jwt, Collection<GrantedAuthority>> {
 
     public static final String DEFAULT_PREFIX = "ROLE_";
@@ -42,7 +45,15 @@ public class ClaimPathGrantedAuthoritiesConverter implements Converter<Jwt, Coll
     /** Variant for non-JWT tokens, e.g. introspection results of custom IdPs. */
     public Collection<GrantedAuthority> authorities(Map<String, ?> claims) {
         List<GrantedAuthority> authorities = new ArrayList<>();
-        for (String role : roles(path.resolve(claims).orElse(null))) {
+        Object value = path.resolve(claims).orElse(null);
+        if (value == null) {
+            log.debug("Roles claim '{}' not found, no roles granted", path);
+        }
+        else if (!(value instanceof Collection<?>) && !(value instanceof String)) {
+            log.debug("Roles claim '{}' is neither an array nor a string but {}, no roles granted", path,
+                    value.getClass().getSimpleName());
+        }
+        for (String role : roles(value)) {
             authorities.add(new SimpleGrantedAuthority(prefix + role));
         }
         return authorities;

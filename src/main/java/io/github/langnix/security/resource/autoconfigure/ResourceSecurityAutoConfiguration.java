@@ -10,6 +10,8 @@ import io.github.langnix.security.resource.idp.IdentityProvider;
 import io.github.langnix.security.resource.idp.JwtIdentityProvider;
 import io.github.langnix.security.resource.idp.MultiIdpAuthenticationManager;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -45,6 +47,7 @@ import org.springframework.util.StringUtils;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnBooleanProperty(name = "resource-security.enabled", matchIfMissing = true)
 @EnableConfigurationProperties(ResourceSecurityProperties.class)
+@Slf4j
 public class ResourceSecurityAutoConfiguration {
 
     @Bean
@@ -53,9 +56,20 @@ public class ResourceSecurityAutoConfiguration {
             ObjectProvider<IdentityProvider> customIdentityProviders) {
         List<IdentityProvider> idps = new ArrayList<>();
         for (Map.Entry<String, ResourceSecurityProperties.JwtIdp> entry : properties.idps().entrySet()) {
-            idps.add(jwtIdentityProvider(entry.getKey(), entry.getValue()));
+            ResourceSecurityProperties.JwtIdp idp = entry.getValue();
+            idps.add(jwtIdentityProvider(entry.getKey(), idp));
+            log.info("Configured JWT identity provider: idp={} issuer={} jwk-set-uri={} audiences={} roles-claim={}",
+                    entry.getKey(), idp.issuerUri(), StringUtils.hasText(idp.jwkSetUri()) ? idp.jwkSetUri()
+                            : "(discovery)", idp.audiences().isEmpty() ? "(not checked)" : idp.audiences(),
+                    StringUtils.hasText(idp.rolesClaim()) ? idp.rolesClaim() : "(none)");
         }
-        customIdentityProviders.orderedStream().forEach(idps::add);
+        customIdentityProviders.orderedStream().forEach(idp -> {
+            idps.add(idp);
+            log.info("Registered custom identity provider: idp={} type={}", idp.id(), idp.getClass().getName());
+        });
+        if (idps.isEmpty()) {
+            log.warn("No identity provider configured, every bearer token will be rejected");
+        }
         return new MultiIdpAuthenticationManager(idps);
     }
 
