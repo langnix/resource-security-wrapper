@@ -113,12 +113,11 @@ public class ResourceSecurityAutoConfiguration {
         if (!StringUtils.hasText(idp.issuer())) {
             throw new IllegalStateException("resource-security.idps." + id + ".issuer must be set");
         }
-        String issuer = idp.issuer();
-        if (!StringUtils.hasText(idp.jwkSetUri()) && !isHttpUrl(issuer)) {
+        if (!StringUtils.hasText(idp.jwkSetUri()) && !isHttpUrl(idp.issuer())) {
             throw new IllegalStateException("resource-security.idps." + id + ".jwk-set-uri must be set, because the "
-                    + "issuer '" + issuer + "' is not an http(s) URL and cannot be used for OIDC discovery");
+                    + "issuer '" + idp.issuer() + "' is not an http(s) URL and cannot be used for OIDC discovery");
         }
-        return new JwtIdentityProvider(id, issuer, jwtDecoder(issuer, idp), authenticationConverter(id, idp));
+        return new JwtIdentityProvider(id, idp.issuer(), jwtDecoder(idp), authenticationConverter(id, idp));
     }
 
     /** Whether the issuer is an absolute http(s) URL, i.e. usable for OIDC discovery. */
@@ -158,8 +157,8 @@ public class ResourceSecurityAutoConfiguration {
         return converter;
     }
 
-    private static JwtDecoder jwtDecoder(String issuer, ResourceSecurityProperties.JwtIdp idp) {
-        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(issuer);
+    private static JwtDecoder jwtDecoder(ResourceSecurityProperties.JwtIdp idp) {
+        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(idp.issuer());
         if (!idp.audiences().isEmpty()) {
             validator = new DelegatingOAuth2TokenValidator<>(validator, new JwtClaimValidator<List<String>>("aud",
                     aud -> aud != null && aud.stream().anyMatch(idp.audiences()::contains)));
@@ -169,7 +168,7 @@ public class ResourceSecurityAutoConfiguration {
         return new SupplierJwtDecoder(() -> {
             JwtDecoder decoder = StringUtils.hasText(idp.jwkSetUri())
                     ? NimbusJwtDecoder.withJwkSetUri(idp.jwkSetUri()).build()
-                    : JwtDecoders.fromIssuerLocation(issuer);
+                    : JwtDecoders.fromIssuerLocation(idp.issuer());
             if (decoder instanceof NimbusJwtDecoder nimbus) {
                 nimbus.setJwtValidator(finalValidator);
                 nimbus.setClaimSetConverter(CLAIM_SET_CONVERTER);
