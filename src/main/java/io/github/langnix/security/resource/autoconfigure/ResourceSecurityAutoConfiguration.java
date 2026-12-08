@@ -20,16 +20,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
-import org.springframework.boot.context.properties.source.ConfigurationPropertyName.Form;
-import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
-import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
-import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.convert.converter.Converter;
-import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
@@ -76,8 +70,7 @@ public class ResourceSecurityAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     MultiIdpAuthenticationManager multiIdpAuthenticationManager(ResourceSecurityProperties properties,
-            ObjectProvider<IdentityProvider> customIdentityProviders, Environment environment) {
-        failOnRemovedIssuerUri(environment);
+            ObjectProvider<IdentityProvider> customIdentityProviders) {
         List<IdentityProvider> idps = new ArrayList<>();
         for (Map.Entry<String, ResourceSecurityProperties.JwtIdp> entry : properties.idps().entrySet()) {
             ResourceSecurityProperties.JwtIdp idp = entry.getValue();
@@ -126,29 +119,6 @@ public class ResourceSecurityAutoConfiguration {
                     + "issuer '" + issuer + "' is not an http(s) URL and cannot be used for OIDC discovery");
         }
         return new JwtIdentityProvider(id, issuer, jwtDecoder(issuer, idp), authenticationConverter(id, idp));
-    }
-
-    private static final ConfigurationPropertyName IDPS = ConfigurationPropertyName.of("resource-security.idps");
-
-    /**
-     * {@code issuer-uri} was renamed to {@code issuer}. Spring ignores unknown
-     * properties, so without this check an old configuration would silently drop the IdP.
-     */
-    static void failOnRemovedIssuerUri(Environment environment) {
-        for (ConfigurationPropertySource source : ConfigurationPropertySources.get(environment)) {
-            if (!(source instanceof IterableConfigurationPropertySource iterable)) {
-                continue;
-            }
-            iterable.stream()
-                .filter(name -> IDPS.isAncestorOf(name) && name.getNumberOfElements() == 4
-                        && "issueruri".equals(name.getLastElement(Form.UNIFORM)))
-                .findFirst()
-                .ifPresent(name -> {
-                    String prefix = "resource-security.idps." + name.getElement(2, Form.ORIGINAL) + ".";
-                    throw new IllegalStateException(prefix + "issuer-uri is no longer supported, rename it to "
-                            + prefix + "issuer");
-                });
-        }
     }
 
     /** Whether the issuer is an absolute http(s) URL, i.e. usable for OIDC discovery. */

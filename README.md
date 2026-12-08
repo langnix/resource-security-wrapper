@@ -60,10 +60,6 @@ Werte mit Leerzeichen oder Doppelpunkt (`Issuer: X y`) sind möglich.
   `IllegalArgumentException`. In eigenem Code stattdessen
   `jwt.getClaimAsString("iss")` verwenden.
 
-`issuer` ersetzt die frühere Property `issuer-uri`, die nicht mehr unterstützt wird.
-Bestehende Konfigurationen müssen umbenannt werden. Ist `issuer-uri` noch gesetzt,
-startet die Anwendung nicht und nennt die umzubenennende Property.
-
 ### Rollen-Claim
 
 Mit `roles-claim` wird pro IdP festgelegt, aus welchem Claim die Rollen gelesen

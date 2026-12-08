@@ -73,25 +73,6 @@ class ResourceSecurityAutoConfigurationTest {
                 .hasMessageContaining("resource-security.idps.legacy.jwk-set-uri must be set"));
     }
 
-    @Test
-    void issuerUriIsNoLongerSupported() {
-        runner.withPropertyValues("resource-security.idps.kc.issuer-uri=https://sso.example.com/realms/a")
-            .run(context -> assertThat(context).hasFailed()
-                .getFailure()
-                .rootCause()
-                .hasMessageContaining("resource-security.idps.kc.issuer-uri is no longer supported"));
-    }
-
-    @Test
-    void issuerUriIsAlsoDetectedInRelaxedForm() {
-        runner.withPropertyValues("resource-security.idps.kc.issuer=https://sso.example.com/realms/a",
-                "resource-security.idps.kc.issuerUri=https://sso.example.com/realms/a")
-            .run(context -> assertThat(context).hasFailed()
-                .getFailure()
-                .rootCause()
-                .hasMessageContaining("rename it to resource-security.idps.kc.issuer"));
-    }
-
     @ParameterizedTest
     @CsvSource({ "https://sso.example.com/realms/a, true", "http://localhost:8080, true",
             "my-legacy-idp, false", "urn:example:idp, false", "'Issuer: X y', false", "https:no-host, false" })
