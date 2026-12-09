@@ -172,7 +172,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.langnix:resource-security-wrapper:0.2.0' // x-release-please-version
+    implementation 'io.github.langnix:resource-security-wrapper:0.3.0' // x-release-please-version
 }
 ```
 
