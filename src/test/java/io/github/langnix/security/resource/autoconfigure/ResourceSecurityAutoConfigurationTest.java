@@ -4,8 +4,11 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.langnix.security.resource.idp.IdentityProvider;
+import io.github.langnix.security.resource.idp.JwtIdentityProvider;
 import io.github.langnix.security.resource.idp.MultiIdpAuthenticationManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -30,9 +33,9 @@ class ResourceSecurityAutoConfigurationTest {
     @Test
     void combinesConfiguredJwtIdpsAndCustomIdpBeans() {
         runner.withUserConfiguration(CustomIdpConfig.class)
-            .withPropertyValues("resource-security.idps.keycloak.issuer-uri=https://sso.example.com/realms/a",
+            .withPropertyValues("resource-security.idps.keycloak.issuer=https://sso.example.com/realms/a",
                     "resource-security.idps.keycloak.jwk-set-uri=https://sso.example.com/realms/a/certs",
-                    "resource-security.idps.entra.issuer-uri=https://login.example.com/tenant/v2.0",
+                    "resource-security.idps.entra.issuer=https://login.example.com/tenant/v2.0",
                     "resource-security.public-paths=/actuator/health")
             .run(context -> {
                 assertThat(context).hasSingleBean(SecurityFilterChain.class);
@@ -43,9 +46,38 @@ class ResourceSecurityAutoConfigurationTest {
     }
 
     @Test
-    void failsWithoutIssuerUri() {
+    void failsWithoutIssuer() {
         runner.withPropertyValues("resource-security.idps.broken.jwk-set-uri=https://x/certs")
-            .run(context -> assertThat(context).hasFailed());
+            .run(context -> assertThat(context).hasFailed()
+                .getFailure()
+                .rootCause()
+                .hasMessageContaining("resource-security.idps.broken.issuer must be set"));
+    }
+
+    @Test
+    void acceptsNonUrlIssuerWithJwkSetUri() {
+        runner.withPropertyValues("resource-security.idps.legacy.issuer=my-legacy-idp",
+                "resource-security.idps.legacy.jwk-set-uri=https://legacy.example.com/keys")
+            .run(context -> assertThat(context.getBean(MultiIdpAuthenticationManager.class).identityProviders())
+                .singleElement()
+                .extracting(idp -> ((JwtIdentityProvider) idp).issuer())
+                .isEqualTo("my-legacy-idp"));
+    }
+
+    @Test
+    void failsOnNonUrlIssuerWithoutJwkSetUri() {
+        runner.withPropertyValues("resource-security.idps.legacy.issuer=urn:example:idp")
+            .run(context -> assertThat(context).hasFailed()
+                .getFailure()
+                .rootCause()
+                .hasMessageContaining("resource-security.idps.legacy.jwk-set-uri must be set"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "https://sso.example.com/realms/a, true", "http://localhost:8080, true",
+            "my-legacy-idp, false", "urn:example:idp, false", "'Issuer: X y', false", "https:no-host, false" })
+    void detectsHttpUrlIssuers(String issuer, boolean expected) {
+        assertThat(ResourceSecurityAutoConfiguration.isHttpUrl(issuer)).isEqualTo(expected);
     }
 
     @Test
@@ -66,7 +98,7 @@ class ResourceSecurityAutoConfigurationTest {
 
     @Test
     void rolesClaimWithEscapedDotAndCustomPrefix() {
-        runner.withPropertyValues("resource-security.idps.auth0.issuer-uri=https://tenant.auth0.com/",
+        runner.withPropertyValues("resource-security.idps.auth0.issuer=https://tenant.auth0.com/",
                 "resource-security.idps.auth0.roles-claim=https://example\\.com/roles",
                 "resource-security.idps.auth0.role-prefix=GROUP_")
             .run(context -> {
@@ -99,7 +131,7 @@ class ResourceSecurityAutoConfigurationTest {
 
     @Test
     void failsOnInvalidRolesClaim() {
-        runner.withPropertyValues("resource-security.idps.kc.issuer-uri=https://idp",
+        runner.withPropertyValues("resource-security.idps.kc.issuer=https://idp",
                 "resource-security.idps.kc.roles-claim=realm_access..roles")
             .run(context -> assertThat(context).hasFailed()
                 .getFailure()

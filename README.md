@@ -13,7 +13,7 @@ Jeder eingehende Bearer-Token wird an den ersten `IdentityProvider` weitergereic
 der ihn per `supports(token)` für sich beansprucht:
 
 1. **Standard-IdPs (JWT/OIDC)** werden per Property konfiguriert. Zuständig ist der
-   IdP, dessen `issuer-uri` zum `iss`-Claim des Tokens passt. Die Validierung
+   IdP, dessen `issuer` zum `iss`-Claim des Tokens passt. Die Validierung
    (Signatur, Ablauf, Issuer, optional Audience) übernimmt Spring Security.
 2. **Nicht standardkonforme IdPs** werden als Spring-Bean registriert, die
    `IdentityProvider` implementiert, und können Tokens beliebig prüfen
@@ -26,23 +26,39 @@ resource-security:
   public-paths: /actuator/health
   idps:
     keycloak:
-      issuer-uri: https://sso.example.com/realms/demo
+      issuer: https://sso.example.com/realms/demo
       audiences: my-api
       roles-claim: realm_access.roles
     entra:
-      issuer-uri: https://login.microsoftonline.com/<tenant>/v2.0
+      issuer: https://login.microsoftonline.com/<tenant>/v2.0
       jwk-set-uri: https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys
+    legacy:
+      issuer: my-legacy-idp            # iss ist keine URL
+      jwk-set-uri: https://legacy.example.com/keys
 ```
 
 | Property | Bedeutung |
 |---|---|
 | `resource-security.enabled` | Wrapper aktivieren (Default `true`) |
 | `resource-security.public-paths` | Pfade ohne Authentifizierung |
-| `resource-security.idps.<id>.issuer-uri` | erwarteter `iss`-Claim, Pflicht |
-| `resource-security.idps.<id>.jwk-set-uri` | optional, sonst OIDC-Discovery über `issuer-uri` |
+| `resource-security.idps.<id>.issuer` | erwarteter `iss`-Claim, Pflicht; beliebiger String (siehe unten) |
+| `resource-security.idps.<id>.jwk-set-uri` | sonst OIDC-Discovery über `issuer`; Pflicht, wenn `issuer` keine http(s)-URL ist |
 | `resource-security.idps.<id>.audiences` | optional, akzeptierte `aud`-Werte |
 | `resource-security.idps.<id>.roles-claim` | optional, Claim, aus dem die Rollen geladen werden (siehe unten) |
 | `resource-security.idps.<id>.role-prefix` | Präfix der Rollen-Authorities (Default `ROLE_`) |
+
+### Issuer ohne URL
+
+Manche IdPs setzen als `iss` keine URL, sondern einen beliebigen String, z. B.
+`my-legacy-idp` oder `urn:example:idp`. Solche IdPs werden wie alle anderen
+konfiguriert. Der `iss`-Claim wird exakt als String verglichen (RFC 7519), auch
+Werte mit Leerzeichen oder Doppelpunkt (`Issuer: X y`) sind möglich.
+
+- Ohne URL ist keine OIDC-Discovery möglich, deshalb ist `jwk-set-uri` dann Pflicht.
+  Fehlt sie, startet die Anwendung nicht und nennt die fehlende Property.
+- `Jwt#getIssuer()` liefert eine `URL` und wirft bei solchen Tokens eine
+  `IllegalArgumentException`. In eigenem Code stattdessen
+  `jwt.getClaimAsString("iss")` verwenden.
 
 ### Rollen-Claim
 
@@ -105,7 +121,7 @@ logging:
 | WARN | Token abgelehnt | `Authentication rejected: idp=keycloak token=sha256:1a2b3c4d reason=invalid_token cause="Jwt expired at 2026-12-07T07:00:00Z; The aud claim is not valid"` |
 | WARN | kein IdP zuständig | `Authentication rejected: no identity provider supports the token (format=jwt, issuer=https://unbekannt.example.com, token=sha256:1a2b3c4d, configured=[keycloak, entra])` |
 | ERROR | IdP nicht erreichbar oder unerwarteter Fehler (mit Stacktrace) | `Authentication failed: idp=keycloak token=sha256:1a2b3c4d, identity provider unavailable: …` |
-| INFO | Start: konfigurierte IdPs | `Configured JWT identity provider: idp=keycloak issuer=… jwk-set-uri=(discovery) audiences=[my-api] roles-claim=realm_access.roles` |
+| INFO | Start: konfigurierte IdPs | `Configured JWT identity provider: idp=keycloak issuer=… issuer-type=url jwk-set-uri=(discovery) audiences=[my-api] roles-claim=realm_access.roles` |
 | DEBUG | Zusatzinfos | `jti` und `exp` bei Erfolg, Stacktrace bei Ablehnung, fehlender Rollen-Claim |
 | TRACE | IdP-Auswahl | welcher IdP einen Token per `supports` beansprucht |
 
